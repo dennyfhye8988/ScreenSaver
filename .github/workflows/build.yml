@@ -1,0 +1,52 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [ master, main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: List schemes
+        run: xcodebuild -list -workspace ScreenSaver.xcworkspace
+
+      - name: Build (no code signing)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -workspace ScreenSaver.xcworkspace \
+            -scheme ScreenSaver \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n1)
+          if [ -z "$APP" ]; then echo "No .app found"; exit 1; fi
+          echo "Found app: $APP"
+          rm -rf Payload ScreenSaver.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry ScreenSaver.ipa Payload
+          ls -lh ScreenSaver.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenSaver-ipa
+          path: ScreenSaver.ipa
